@@ -3,7 +3,7 @@
    partagées avec l'autre téléphone par un espace privé GitHub (sync.js). Aucun PDF ne part sans geste. */
 (function () {
   'use strict';
-  var VERSION = '2.1 du 14/12/2026 (clé vérifiée)';
+  var VERSION = '2.2 du 14/12/2026 (mise à jour en un toucher)';
 
   var $ = function (id) { return document.getElementById(id); };
   var DEMO = /^#demo/.test(location.hash);
@@ -828,7 +828,7 @@
     };
     $('lRelier').onclick = relier;
     $('lCode').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); relier(); } };
-    $('rSynchro').onclick = function () { if (synchro) synchro.synchroniser(); fermerFeuille('fReglages'); };
+    $('rSynchro').onclick = function () { if (synchro) synchro.synchroniser(); verifierVersion(); fermerFeuille('fReglages'); };
     $('rRelier').onclick = function () { fermerFeuille('fReglages'); ouvrirRelier(); };
     $('nConviveAjouter').onclick = function () { ajouterConvive($('nConviveSaisie').value); $('nConviveSaisie').value = ''; $('nConviveSaisie').focus(); };
     $('nConviveSaisie').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); $('nConviveAjouter').click(); } };
@@ -854,10 +854,39 @@
       if (document.hidden) return;
       rendre();
       if (synchro) synchro.planifier(200);
+      verifierVersion();
     });
     window.addEventListener('online', function () { if (synchro) synchro.planifier(200); });
     // Pendant que l'app est ouverte, elle regarde chaque minute ce qui a changé sur l'autre téléphone
     setInterval(function () { if (synchro && !document.hidden) synchro.synchroniser(); }, 60000);
+  }
+
+  // ---------- Nouvelle version de l'app : la proposer d'un toucher (14/12/2026) ----------
+  function verifierVersion() {
+    if (DEMO || location.protocol !== 'https:') return;
+    fetch('app.js?nv=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+      var m = /var VERSION = '([^']+)'/.exec(t || '');
+      if (m && m[1] !== VERSION) montrerNouvelleVersion(m[1]);
+    }).catch(function () {});
+  }
+  function montrerNouvelleVersion(v) {
+    if ($('bandeauVersion')) return;
+    var b = document.createElement('button');
+    b.id = 'bandeauVersion';
+    b.textContent = 'Nouvelle version de l\'app (' + String(v).split(' ')[0] + ') : touche ici pour l\'installer';
+    b.style.cssText = 'position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 8px);z-index:9999;padding:14px 16px;border:0;' +
+      'border-radius:14px;background:#1f7a3d;color:#fff;font:600 16px/1.3 -apple-system,system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25)';
+    b.onclick = installerNouvelleVersion;
+    document.body.appendChild(b);
+  }
+  function installerNouvelleVersion() {
+    var b = $('bandeauVersion'); if (b) b.textContent = 'Installation de la nouvelle version…';
+    // Seules les copies de l'app sont effacées : les notes, les photos et le lien avec Francesca restent sur le téléphone
+    var vider = window.caches ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }) : Promise.resolve();
+    var maj = navigator.serviceWorker ? navigator.serviceWorker.getRegistration().then(function (r) { return r && r.update(); }) : Promise.resolve();
+    Promise.all([vider.catch(function () {}), maj.catch(function () {})]).then(function () {
+      location.replace(location.pathname + '?v=' + Date.now());
+    });
   }
 
   // ---------- Exemple (seulement avec #demo dans l'adresse) ----------
@@ -913,6 +942,7 @@
   chargerAcces();
   brancher();
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !DEMO) navigator.serviceWorker.register('sw.js').catch(function () {});
+  verifierVersion();
   if (!DEMO && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
 
   if (!DEMO) {
@@ -939,6 +969,8 @@
           ajouterConvive('M. Lambert'); $('nMotif').value = 'Prescripteur';
           var st = $('nStatut'); st.hidden = false; st.className = 'statut ok';
           st.textContent = 'Lu sur la souche : le montant, la date, le restaurant. Vérifie le montant avant d\'enregistrer.';
+        } else if (h === '#demo-version') {
+          montrerNouvelleVersion('2.3 du 15/12/2026 (exemple)');
         } else if (h === '#demo-reglages') {
           ouvrirReglages();
           $('rCle').value = 'exemple-de-cle-pour-apercu-seulement-0000'; decrireCle();
