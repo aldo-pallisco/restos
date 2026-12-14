@@ -109,6 +109,16 @@ textarea{min-height:70px;resize:vertical}
 .recap{font-size:17px;margin:6px 0 24px}
 .note-petite{font-size:13px;color:var(--gris);margin:4px 2px 14px}
 .erreur{background:var(--rouge-pale);color:var(--rouge);padding:10px;border-radius:12px;font-size:13px;white-space:pre-wrap}
+/* Partage entre les téléphones */
+.sync{display:block;width:100%;text-align:left;font-size:13px;color:var(--vert);margin:-8px 2px 12px;padding:0}
+.sync::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:7px;vertical-align:1px}
+.sync.attente{color:var(--orange)} .sync.mal{color:var(--rouge)}
+.relier p{margin:0 0 12px;color:var(--gris);font-size:14px}
+.relier h2{margin-bottom:6px}
+.choix{display:flex;gap:8px;margin-top:2px}
+.choix-b{flex:1;background:var(--fond);border-radius:12px;padding:10px 8px;font-size:16px;font-weight:600;color:var(--gris)}
+.choix-b.actif{background:var(--encre);color:#fff}
+.principal:disabled{opacity:.5}
 </style>
 </head>
 <body>
@@ -117,6 +127,13 @@ textarea{min-height:70px;resize:vertical}
   <h1>Restos</h1>
   <button class="rond" id="btnReglages" aria-label="Réglages">⚙︎</button>
 </div>
+<button class="sync" id="etatSync" hidden></button>
+
+<section class="carte relier" id="carteRelier" hidden>
+  <h2>Partager vos notes</h2>
+  <p>Relie ce téléphone avec le code de l'app : les notes, les photos et le budget se retrouvent sur le téléphone d'Aldo et sur celui de Francesca.</p>
+  <button class="principal" id="btnRelier">Relier ce téléphone</button>
+</section>
 
 <section class="carte" id="vedette">
   <div class="nav-mois">
@@ -180,6 +197,7 @@ textarea{min-height:70px;resize:vertical}
       <label><span class="etiq">Montant payé (€)</span><input id="nMontant" class="gros" inputmode="decimal" placeholder="0,00" autocomplete="off"></label>
       <label><span class="etiq">Date</span><input id="nDate" type="date"></label>
       <label><span class="etiq">Restaurant</span><input id="nResto" placeholder="Nom du restaurant" autocomplete="off" autocapitalize="words"></label>
+      <div class="champ"><span class="etiq">Payé par</span><div class="choix" id="nPar"></div></div>
     </div>
     <div class="groupe">
       <div class="champ">
@@ -224,6 +242,11 @@ textarea{min-height:70px;resize:vertical}
   </div>
   <div class="f-corps">
     <div class="groupe">
+      <div class="champ"><span class="etiq">Partage</span><p class="note-petite" id="rPartageTexte" style="margin:2px 0 10px"></p>
+        <button class="btn" id="rSynchro">Mettre à jour maintenant</button>
+        <button class="btn" id="rRelier">Relier ce téléphone</button></div>
+    </div>
+    <div class="groupe">
       <label><span class="etiq">Budget par mois (€)</span><input id="rBudget" inputmode="decimal"></label>
       <label><span class="etiq">Premier mois du budget</span><input id="rDebut" type="month"></label>
       <label><span class="etiq">Report de départ (€, négatif si déjà dépassé)</span><input id="rReportInit" inputmode="text"></label>
@@ -238,12 +261,31 @@ textarea{min-height:70px;resize:vertical}
     </div>
     <button class="btn" id="rSauver">Sauvegarder toutes mes notes</button>
     <button class="btn" id="rRestaurer">Restaurer une sauvegarde</button>
-    <p class="note-petite">Tes notes et tes photos restent sur ton iPhone. La sauvegarde en fait un fichier que tu peux ranger dans Fichiers ou t'envoyer.</p>
+    <p class="note-petite">Tes notes et tes photos sont gardées sur ce téléphone et, une fois relié, dans votre espace privé partagé, que seuls vos deux téléphones peuvent lire. La sauvegarde en fait en plus un fichier que tu peux ranger dans Fichiers.</p>
     <p class="note-petite" id="rVersion"></p>
   </div>
 </div>
 
+<!-- Relier ce téléphone -->
+<div class="feuille" id="fRelier" hidden>
+  <div class="f-tete">
+    <button class="lien" id="lAnnuler">Annuler</button>
+    <b>Relier ce téléphone</b>
+    <span style="width:52px"></span>
+  </div>
+  <div class="f-corps">
+    <div class="groupe">
+      <div class="champ"><span class="etiq">Qui utilise ce téléphone ?</span><div class="choix" id="lQui"></div></div>
+      <label><span class="etiq">Code de l'app</span><input id="lCode" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Le code choisi par Aldo" enterkeyhint="go"></label>
+    </div>
+    <p class="statut" id="lStatut" hidden></p>
+    <button class="principal" id="lRelier">Relier</button>
+    <p class="aide">Une seule fois par téléphone. Ensuite, chaque note encodée sur un téléphone apparaît sur l'autre, avec sa photo.</p>
+  </div>
+</div>
+
 <script src="pdf.js"></script>
+<script src="sync.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
