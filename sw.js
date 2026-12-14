@@ -1,7 +1,7 @@
 /* Restos : garde l'app sur le téléphone pour qu'elle s'ouvre sans réseau.
    Réseau d'abord (les mises à jour arrivent seules), copie gardée sinon. */
-var CACHE = 'restos-v1';
-var FICHIERS = ['./', './index.html', './app.js', './pdf.js', './manifest.webmanifest', './icon-180.png', './icon-512.png'];
+var CACHE = 'restos-v2';
+var FICHIERS = ['./', './index.html', './app.js', './sync.js', './pdf.js', './manifest.webmanifest', './icon-180.png', './icon-512.png'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FICHIERS); }).then(function () { return self.skipWaiting(); }));
