@@ -1,8 +1,9 @@
 /* Restos : budget de restaurant avec report d'un mois à l'autre, souches en PDF.
-   Tout reste sur le téléphone (IndexedDB + localStorage). Rien n'est envoyé sans geste. */
+   Notes gardées sur le téléphone (IndexedDB + localStorage) et, une fois le téléphone relié par le code de l'app,
+   partagées avec l'autre téléphone par un espace privé GitHub (sync.js). Aucun PDF ne part sans geste. */
 (function () {
   'use strict';
-  var VERSION = '1.0 du 14/12/2026';
+  var VERSION = '2.0 du 14/12/2026 (partage)';
 
   var $ = function (id) { return document.getElementById(id); };
   var DEMO = /^#demo/.test(location.hash);
@@ -114,17 +115,126 @@
 
   // ---------- Réglages ----------
   var CLE_REG = 'restos.reglages';
+  var PARTAGES = ['budget', 'debut', 'reportInitial', 'compta', 'societes', 'cle', 'modele', 'personnes', 'modifie'];
   var reg;
   function chargerReglages() {
     var r = null;
     if (!DEMO) { try { r = JSON.parse(localStorage.getItem(CLE_REG)); } catch (e) { r = null; } }
     reg = Object.assign({
       budget: 1000, debut: moisDe(aujourdhui()), reportInitial: 0, compta: 'Francesca',
-      societes: [], cle: '', modele: 'gemini-3.6-flash'
+      societes: [], cle: '', modele: 'gemini-3.6-flash', personnes: ['Aldo', 'Francesca']
     }, r || {});
+    if (!Array.isArray(reg.personnes) || !reg.personnes.length) reg.personnes = ['Aldo', 'Francesca'];
     if (!DEMO && !r) sauverReglages();
   }
   function sauverReglages() { if (!DEMO) localStorage.setItem(CLE_REG, JSON.stringify(reg)); }
+  function reglagesPartages() {
+    var d = {};
+    PARTAGES.forEach(function (k) { if (reg[k] !== undefined) d[k] = reg[k]; });
+    return d;
+  }
+  // Réglages reçus de l'autre téléphone : ils remplacent les nôtres s'ils sont plus récents ;
+  // une clé de lecture déjà mise ici n'est jamais effacée par un réglage qui n'en a pas.
+  function reglagesRecus(d) {
+    if (!d || (reg.modifie && d.modifie && reg.modifie > d.modifie)) return;
+    var cleIci = reg.cle;
+    PARTAGES.forEach(function (k) { if (d[k] !== undefined) reg[k] = d[k]; });
+    if (!reg.personnes || !reg.personnes.length) reg.personnes = ['Aldo', 'Francesca'];
+    if (!d.cle && cleIci) { reg.cle = cleIci; reg.modifie = new Date().toISOString(); if (synchro) synchro.reglagesModifies(); }
+    sauverReglages();
+  }
+
+  // ---------- Partage entre les téléphones ----------
+  var CLE_ACCES = 'restos.acces', CLE_ETAT = 'restos.synchro';
+  var acces = null, synchro = null, etatPartage = { code: 'attente' };
+  function chargerAcces() {
+    if (DEMO) { acces = /^#demo-relier/.test(location.hash) ? null : { qui: 'Aldo', demo: true }; etatPartage = { code: 'ok', derniere: new Date().toISOString() }; return; }
+    try { acces = JSON.parse(localStorage.getItem(CLE_ACCES)); } catch (e) { acces = null; }
+    if (acces && !acces.jeton) acces = null;
+  }
+  function demarrerPartage() {
+    if (!acces || !acces.jeton || !window.RestoSync) return;
+    var etatInitial = null;
+    try { etatInitial = JSON.parse(localStorage.getItem(CLE_ETAT)); } catch (e) { etatInitial = null; }
+    synchro = window.RestoSync.creer({
+      depot: acces.depot, jeton: acces.jeton, qui: acces.qui, magasin: magasin, etatInitial: etatInitial,
+      sauverEtat: function (e) { localStorage.setItem(CLE_ETAT, JSON.stringify(e)); },
+      surEtat: function (e) { etatPartage = e; rendrePartage(); },
+      surChangement: function () { recharger(); },
+      reglagesPartages: reglagesPartages,
+      surReglages: function (d) { reglagesRecus(d); }
+    });
+  }
+  function autre() {
+    var q = acces ? acces.qui : reg.personnes[0];
+    return reg.personnes.filter(function (p) { return p !== q; })[0] || '';
+  }
+  function moi() { return acces ? acces.qui : reg.personnes[0]; }
+  function estCompta() { return !!acces && acces.qui === reg.compta; }
+  function heure(iso) { var d = new Date(iso); return pad(d.getHours()) + ' h ' + pad(d.getMinutes()); }
+  function rendrePartage() {
+    var el = $('etatSync'), carte = $('carteRelier');
+    if (!el) return;
+    carte.hidden = !!acces;
+    if (!acces) { el.hidden = true; return; }
+    var attente = notes.filter(function (n) { return n.aPousser || !n.sha; }).length + (synchro ? synchro.suppressionsEnAttente() : 0);
+    var t, ton = '';
+    switch (etatPartage.code) {
+      case 'encours': t = 'Partage avec ' + autre() + ' : mise à jour…'; break;
+      case 'ok': t = 'Partagé avec ' + autre() + ' · à jour à ' + heure(etatPartage.derniere || new Date().toISOString()); break;
+      case 'horsligne': t = 'Pas de réseau : ' + (attente ? attente + ' changement' + (attente > 1 ? 's partiront' : ' partira') + ' dès son retour' : 'le partage reprendra dès son retour'); ton = 'attente'; break;
+      case 'refuse': t = 'Partage refusé : touche ici pour relier ce téléphone à nouveau'; ton = 'mal'; break;
+      case 'erreur': t = 'Partage en pause (' + (etatPartage.detail || 'erreur') + ') : touche ici pour réessayer'; ton = 'attente'; break;
+      default: t = 'Partagé avec ' + autre();
+    }
+    el.textContent = t; el.className = 'sync ' + ton; el.hidden = false;
+  }
+  function photoDe(id) {
+    if (!id) return Promise.resolve(null);
+    return magasin.photo(id).then(function (b) { return b || (synchro ? synchro.photoDistante(id) : null); });
+  }
+
+  // ---------- Relier ce téléphone (code de l'app) ----------
+  var quiChoisi = null;
+  function ouvrirRelier() {
+    quiChoisi = acces ? acces.qui : null;
+    $('lCode').value = '';
+    $('lStatut').hidden = true;
+    rendreChoixQui();
+    ouvrirFeuille('fRelier');
+  }
+  function rendreChoixQui() {
+    $('lQui').innerHTML = reg.personnes.map(function (p) {
+      return '<button class="choix-b' + (p === quiChoisi ? ' actif' : '') + '" data-qui="' + esc(p) + '">' + esc(p) + '</button>';
+    }).join('');
+  }
+  function relier() {
+    var st = $('lStatut'), code = $('lCode').value;
+    var dire = function (m, ok) { st.textContent = m; st.className = 'statut' + (ok ? ' ok' : ''); st.hidden = false; };
+    if (!quiChoisi) { dire('Choisis d\'abord qui utilise ce téléphone.'); return; }
+    if (!code) { dire('Tape le code de l\'app.'); $('lCode').focus(); return; }
+    if (DEMO) { dire('Essai : rien n\'est relié.'); return; }
+    $('lRelier').disabled = true;
+    dire('Je vérifie le code…', true);
+    fetch('acces.json?v=' + Date.now(), { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('fichier d\'accès introuvable');
+      return r.json();
+    }).then(function (a) {
+      return window.RestoSync.ouvrirAcces(a, quiChoisi, code).then(function (o) {
+        acces = { jeton: o.jeton, depot: o.depot || a.depot, qui: quiChoisi, relie: new Date().toISOString() };
+        localStorage.setItem(CLE_ACCES, JSON.stringify(acces));
+        localStorage.removeItem(CLE_ETAT);
+        demarrerPartage();
+        dire('Relié. Je récupère les notes…', true);
+        return synchro.synchroniser();
+      });
+    }).then(function () {
+      fermerFeuille('fRelier');
+      return recharger();
+    }).catch(function (e) {
+      dire(e && e.mauvaisCode ? 'Ce code ne correspond pas. Vérifie-le (majuscules comprises) et réessaie.' : 'Je n\'ai pas pu relier ce téléphone (' + (e && e.message) + ').');
+    }).then(function () { $('lRelier').disabled = false; });
+  }
 
   // ---------- Budget avec report ----------
   var notes = [];
@@ -200,8 +310,9 @@
 
     $('titreListe').textContent = notesMois.length ? 'Notes du mois (' + notesMois.length + ')' : 'Notes du mois';
     $('liste').innerHTML = notesMois.length ? notesMois.map(function (n) {
-      var detail = n.convives && n.convives.length ? 'avec ' + n.convives.join(', ') : (n.motif || '');
-      var etat = n.envoye ? '<span class="pastille ok">envoyée</span>' : (n.photo ? '<span class="pastille attente">à envoyer</span>' : '');
+      var avec = n.convives && n.convives.length ? 'avec ' + n.convives.join(', ') : (n.motif || '');
+      var detail = [acces && n.par ? n.par : '', avec].filter(Boolean).join(' · ');
+      var etat = n.envoye ? '<span class="pastille ok">chez ' + esc(reg.compta) + '</span>' : (n.photo ? '<span class="pastille attente">à envoyer</span>' : '');
       return '<li data-id="' + esc(n.id) + '">' +
         '<div class="n-date"><b>' + n.date.slice(8, 10) + '</b>' + MOIS_COURTS[+n.date.slice(5, 7) - 1] + '</div>' +
         '<div class="n-mil"><b>' + esc(n.resto || 'Restaurant') + '</b><span>' + esc(detail) + '</span></div>' +
@@ -217,6 +328,7 @@
     var finis = lignes.filter(function (p) { return p.mois < courant; });
     $('moyenne').textContent = finis.length ? 'Moyenne des mois terminés : ' + euros0(finis.reduce(function (a, p) { return a + p.depense; }, 0) / finis.length) +
       ' par mois, pour un objectif de ' + euros0(reg.budget * 100) + '.' : '';
+    rendrePartage();
   }
 
   // Graphique : dépenses cumulées du mois face à la ligne de budget (budget fixe + report)
@@ -268,7 +380,7 @@
   function ouvrirFeuille(id) { $(id).hidden = false; $(id).scrollTop = 0; document.body.style.overflow = 'hidden'; }
   function fermerFeuille(id) {
     $(id).hidden = true;
-    if ($('fNote').hidden && $('fEnvoi').hidden && $('fReglages').hidden) document.body.style.overflow = '';
+    if ($('fNote').hidden && $('fEnvoi').hidden && $('fReglages').hidden && $('fRelier').hidden) document.body.style.overflow = '';
   }
 
   // ---------- Photo ----------
@@ -325,6 +437,12 @@
 
   // ---------- Fiche d'une note ----------
   var edition = null, photoCourante = null, photoChangee = false, convives = [], urlPhoto = null, jetonLecture = 0, reprise = false;
+  var parChoisi = null;
+  function rendrePar() {
+    $('nPar').innerHTML = reg.personnes.map(function (p) {
+      return '<button class="choix-b' + (p === parChoisi ? ' actif' : '') + '" data-par="' + esc(p) + '">' + esc(p) + '</button>';
+    }).join('');
+  }
 
   var attentePhoto = false;
   function afficherPhoto() {
@@ -375,21 +493,24 @@
     var motifs = {};
     notes.forEach(function (n) { if (n.motif) motifs[n.motif] = 1; });
     $('motifsRecents').innerHTML = Object.keys(motifs).slice(0, 30).map(function (m) { return '<option value="' + esc(m) + '">'; }).join('');
+    parChoisi = note && note.par ? note.par : moi();
+    rendrePar();
     afficherPhoto();
     $('nStatut').hidden = true;
     $('nEdition').hidden = !note;
-    $('nEnvoyer').textContent = 'Envoyer le PDF à ' + reg.compta;
+    $('nEnvoyer').textContent = estCompta() ? 'Garder le PDF' : 'Envoyer le PDF à ' + reg.compta;
     $('nEtatEnvoi').hidden = !note;
     if (note) {
       var origine = note.source ? 'Reprise depuis ' + note.source + '. ' : '';
-      $('nEtatEnvoi').textContent = origine + (note.envoye ? 'PDF envoyé le ' + dateHeure(new Date(note.envoye)) + '.' :
-        (note.photo ? 'PDF pas encore envoyé.' : 'Pas encore de photo de la souche.'));
+      var auteur = note.auteur && note.auteur !== moi() && note.auteur !== 'Joris' ? 'Encodée par ' + note.auteur + '. ' : '';
+      $('nEtatEnvoi').textContent = origine + auteur + (note.envoye ? 'PDF chez ' + reg.compta + ' depuis le ' + dateHeure(new Date(note.envoye)) + '.' :
+        (note.photo ? 'PDF pas encore chez ' + reg.compta + '.' : 'Pas encore de photo de la souche.'));
     }
     rendreConvives();
     ouvrirFeuille('fNote');
     if (note && note.photo) {
       var j = jetonLecture;
-      magasin.photo(note.photo).then(function (b) {
+      photoDe(note.photo).then(function (b) {
         if (j !== jetonLecture) return;
         attentePhoto = false;
         if (b) photoCourante = b;
@@ -436,26 +557,34 @@
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { alert('Indique la date du repas.'); return; }
     if ($('nConviveSaisie').value.trim()) { ajouterConvive($('nConviveSaisie').value); $('nConviveSaisie').value = ''; }
     var avant = edition;
-    var n = avant ? Object.assign({}, avant) : { id: nouvelId(), cree: new Date().toISOString(), photo: null, envoye: null };
+    var n = avant ? Object.assign({}, avant) : { id: nouvelId(), cree: new Date().toISOString(), photo: null, envoye: null, auteur: moi() };
     n.montant = montant; n.date = date; n.resto = $('nResto').value.trim();
     n.convives = convives.slice(); n.motif = $('nMotif').value.trim();
+    n.par = parChoisi || moi();
     var socs = reg.societes || [];
     n.societe = socs.length > 1 ? $('nSociete').value : (socs.length === 1 ? socs[0] : (avant && avant.societe) || '');
     if (avant && avant.envoye) {
       var change = avant.montant !== n.montant || avant.date !== n.date || avant.resto !== n.resto || avant.motif !== n.motif ||
-        avant.societe !== n.societe || avant.convives.join('|') !== n.convives.join('|') || photoChangee;
+        avant.societe !== n.societe || (avant.convives || []).join('|') !== n.convives.join('|') || avant.par !== n.par || photoChangee;
       if (change) n.envoye = null;
     }
-    var etape = Promise.resolve();
+    n.modifie = new Date().toISOString(); n.aPousser = true;
+    // Une nouvelle photo prend un nouveau nom : l'autre téléphone voit qu'elle a changé, l'ancienne est retirée
+    var anciennePhoto = null, etape = Promise.resolve();
     if (photoCourante && photoChangee) {
-      n.photo = n.photo || n.id;
+      anciennePhoto = n.photo || null;
+      n.photo = nouvelId();
       etape = magasin.mettrePhoto(n.photo, photoCourante);
     }
     etape.then(function () { return magasin.mettre(n); }).then(function () {
+      if (!anciennePhoto) return null;
+      return magasin.supprPhoto(anciennePhoto).then(function () { if (synchro) synchro.photoRetiree(anciennePhoto); });
+    }).then(function () {
       if (n.societe) localStorage.setItem('restos.derniereSociete', n.societe);
       jetonLecture++;
       fermerFeuille('fNote');
       moisVu = moisDe(n.date);
+      if (synchro) synchro.planifier();
       return recharger();
     }).then(function () {
       if (puisEnvoyer || (photoChangee && n.photo)) return preparerEnvoi(n);
@@ -465,15 +594,17 @@
   // ---------- PDF et envoi ----------
   var envoiCourant = null;
   function fabriquerPdf(n) {
-    var prise = n.photo ? magasin.photo(n.photo) : Promise.resolve(null);
+    var prise = photoDe(n.photo);
     return prise.then(function (b) { return b ? b.arrayBuffer() : null; }).then(function (buf) {
       var lignes = [['Date', dateLongue(n.date)], ['Restaurant', n.resto || 'non précisé'], ['Montant payé', euros(n.montant)]];
+      if (n.par) lignes.push(['Payé par', n.par]);
       if (n.convives && n.convives.length) lignes.push(['Avec', n.convives.join(', ')]);
       if (n.motif) lignes.push(['Motif', n.motif]);
       if (n.societe) lignes.push(['Société', n.societe]);
+      var par = n.auteur && n.auteur !== 'Joris' ? ' par ' + n.auteur : '';
       var octs = window.RestoPdf.construire({
         titre: 'Note de restaurant', lignes: lignes, jpeg: buf ? new Uint8Array(buf) : null,
-        pied: 'Note encodée le ' + dateHeure(new Date(n.cree)) + ' avec Restos.'
+        pied: 'Note encodée le ' + dateHeure(new Date(n.cree)) + par + ' avec Restos.'
       });
       var nom = nomFichier(n.date + ' Restaurant ' + (n.resto || '') + ' ' + montantSaisie(n.montant) + ' EUR') + '.pdf';
       return new File([octs], nom, { type: 'application/pdf' });
@@ -483,8 +614,13 @@
     return fabriquerPdf(n).then(function (f) {
       envoiCourant = { note: n, fichier: f };
       $('eRecap').textContent = (n.resto || 'Restaurant') + ', ' + euros(n.montant) + ', le ' + dateLongue(n.date);
-      $('eEnvoyer').textContent = 'Envoyer le PDF à ' + reg.compta;
-      $('eAide').textContent = 'Choisis Mail, puis ' + reg.compta + ' comme destinataire : le PDF est déjà joint.';
+      if (estCompta()) {
+        $('eEnvoyer').textContent = 'Garder le PDF';
+        $('eAide').textContent = 'Choisis « Enregistrer dans Fichiers » pour le ranger, ou Mail pour te l\'envoyer.';
+      } else {
+        $('eEnvoyer').textContent = 'Envoyer le PDF à ' + reg.compta;
+        $('eAide').textContent = 'Choisis Mail, puis ' + reg.compta + ' comme destinataire : le PDF est déjà joint.';
+      }
       ouvrirFeuille('fEnvoi');
       return f;
     });
@@ -506,10 +642,12 @@
     if (navigator.canShare && navigator.canShare({ files: [f] })) partage = navigator.share({ files: [f], title: titre, text: texte });
     else { telecharger(f); partage = Promise.resolve(); }
     partage.then(function () {
-      n.envoye = new Date().toISOString();
+      n.envoye = new Date().toISOString(); n.modifie = n.envoye; n.aPousser = true;
       return magasin.mettre(n);
     }).then(function () {
-      envoiCourant = null; fermerFeuille('fEnvoi'); return recharger();
+      envoiCourant = null; fermerFeuille('fEnvoi');
+      if (synchro) synchro.planifier();
+      return recharger();
     }).catch(function (e) {
       if (e && e.name === 'AbortError') return; // annulé : la note reste « à envoyer »
       alert('Le PDF n\'a pas pu partir (' + (e && e.message) + ').');
@@ -528,6 +666,14 @@
     $('rModele').value = reg.modele || 'gemini-3.6-flash';
     $('rVersion').textContent = 'Restos, version ' + VERSION + '. ' + notes.length + ' note' + (notes.length > 1 ? 's' : '') + ' sur ce téléphone.';
     sauvegardePrete = null; $('rSauver').textContent = 'Sauvegarder toutes mes notes';
+    if (acces) {
+      $('rPartageTexte').textContent = 'Ce téléphone est celui de ' + acces.qui + '. Les notes, les photos et ces réglages sont partagés avec ' + autre() + '.' +
+        (etatPartage.derniere ? ' Dernière mise à jour à ' + heure(etatPartage.derniere) + '.' : '');
+      $('rSynchro').hidden = false; $('rRelier').textContent = 'Relier ce téléphone à nouveau';
+    } else {
+      $('rPartageTexte').textContent = 'Ce téléphone n\'est pas encore relié : ses notes restent ici. Avec le code de l\'app, elles se partagent avec ' + autre() + '.';
+      $('rSynchro').hidden = true; $('rRelier').textContent = 'Relier ce téléphone';
+    }
     ouvrirFeuille('fReglages');
   }
   function enregistrerReglages() {
@@ -540,7 +686,9 @@
     reg.societes = $('rSocietes').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
     reg.cle = $('rCle').value.trim();
     reg.modele = $('rModele').value.trim() || 'gemini-3.6-flash';
+    reg.modifie = new Date().toISOString();
     sauverReglages();
+    if (synchro) synchro.reglagesModifies();
     fermerFeuille('fReglages');
     rendre();
   }
@@ -581,9 +729,13 @@
       if (!silencieux && !confirm('Ajouter les ' + d.notes.length + ' notes de ce fichier ? Les notes déjà là sont gardées.')) return;
       var suite = Promise.resolve();
       (d.photos || []).forEach(function (p) { suite = suite.then(function () { return magasin.mettrePhoto(p.id, deBase64(p.b64, p.type)); }); });
-      d.notes.forEach(function (n) { suite = suite.then(function () { return magasin.mettre(n); }); });
+      // Une note restaurée repart vers l'espace partagé ; si elle y est déjà, la version en ligne fait foi
+      d.notes.forEach(function (n) {
+        suite = suite.then(function () { var x = Object.assign({}, n); delete x.sha; x.aPousser = true; return magasin.mettre(x); });
+      });
       return suite.then(function () {
-        if (d.reglages) { var cle = reg.cle; reg = Object.assign(reg, d.reglages, { cle: cle }); sauverReglages(); }
+        if (d.reglages && !acces) { var cle = reg.cle; reg = Object.assign(reg, d.reglages, { cle: cle }); sauverReglages(); }
+        if (synchro) synchro.planifier(300);
         fermerFeuille('fReglages');
         moisVu = moisDe(aujourdhui());
         return recharger();
@@ -614,8 +766,26 @@
       if (!edition || !confirm('Supprimer cette note et la photo de sa souche ?')) return;
       var n = edition;
       magasin.suppr(n.id).then(function () { return n.photo ? magasin.supprPhoto(n.photo) : null; })
-        .then(function () { fermerFeuille('fNote'); return recharger(); });
+        .then(function () { if (synchro) synchro.noteSupprimee(n); fermerFeuille('fNote'); return recharger(); });
     };
+    $('nPar').onclick = function (e) {
+      var b = e.target.closest('[data-par]'); if (!b) return;
+      parChoisi = b.getAttribute('data-par'); rendrePar();
+    };
+    $('btnRelier').onclick = ouvrirRelier;
+    $('etatSync').onclick = function () {
+      if (etatPartage.code === 'refuse') ouvrirRelier();
+      else if (synchro) synchro.synchroniser();
+    };
+    $('lAnnuler').onclick = function () { fermerFeuille('fRelier'); };
+    $('lQui').onclick = function (e) {
+      var b = e.target.closest('[data-qui]'); if (!b) return;
+      quiChoisi = b.getAttribute('data-qui'); rendreChoixQui();
+    };
+    $('lRelier').onclick = relier;
+    $('lCode').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); relier(); } };
+    $('rSynchro').onclick = function () { if (synchro) synchro.synchroniser(); fermerFeuille('fReglages'); };
+    $('rRelier').onclick = function () { fermerFeuille('fReglages'); ouvrirRelier(); };
     $('nConviveAjouter').onclick = function () { ajouterConvive($('nConviveSaisie').value); $('nConviveSaisie').value = ''; $('nConviveSaisie').focus(); };
     $('nConviveSaisie').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); $('nConviveAjouter').click(); } };
     $('nConvives').onclick = function (e) {
@@ -633,7 +803,14 @@
     $('rSauver').onclick = sauvegarder;
     $('rRestaurer').onclick = function () { $('inRestaurer').click(); };
     $('inRestaurer').onchange = function () { var f = this.files[0]; this.value = ''; restaurer(f); };
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) rendre(); });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) return;
+      rendre();
+      if (synchro) synchro.planifier(200);
+    });
+    window.addEventListener('online', function () { if (synchro) synchro.planifier(200); });
+    // Pendant que l'app est ouverte, elle regarde chaque minute ce qui a changé sur l'autre téléphone
+    setInterval(function () { if (synchro && !document.hidden) synchro.synchroniser(); }, 60000);
   }
 
   // ---------- Exemple (seulement avec #demo dans l'adresse) ----------
@@ -669,6 +846,7 @@
     var suite = Promise.resolve();
     ex.forEach(function (e, i) {
       var n = { id: 'ex' + i, cree: e[0] + 'T21:00:00', date: e[0], resto: e[1], montant: e[2], convives: e[3], motif: e[4], societe: '', photo: null,
+        par: i % 3 === 1 ? 'Francesca' : 'Aldo', sha: 'demo',
         envoye: i < ex.length - 1 ? e[0] + 'T21:05:00' : null };
       suite = suite.then(function () { return magasin.mettre(n); });
     });
@@ -685,12 +863,18 @@
 
   // ---------- Démarrage ----------
   chargerReglages();
+  chargerAcces();
   brancher();
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !DEMO) navigator.serviceWorker.register('sw.js').catch(function () {});
   if (!DEMO && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
 
   if (!DEMO) {
-    recharger().catch(function (e) { alert('Lecture des notes impossible (' + e.message + ').'); });
+    demarrerPartage();
+    recharger().then(function () {
+      if (synchro) synchro.synchroniser();
+    }).catch(function (e) { alert('Lecture des notes impossible (' + e.message + ').'); });
+  } else if (location.hash === '#demo-relier') {
+    recharger().then(function () { quiChoisi = 'Francesca'; ouvrirRelier(); quiChoisi = 'Francesca'; rendreChoixQui(); });
   } else {
     document.querySelector('h1').insertAdjacentHTML('beforeend', ' <span style="font-size:13px;font-weight:600;color:#b86e10;vertical-align:middle">essai</span>');
     window.RestosTest = {
