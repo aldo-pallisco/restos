@@ -3,7 +3,7 @@
    partagées avec l'autre téléphone par un espace privé GitHub (sync.js). Aucun PDF ne part sans geste. */
 (function () {
   'use strict';
-  var VERSION = '2.2 du 14/12/2026 (mise à jour en un toucher)';
+  var VERSION = '2.3 du 14/12/2026 (lecture qui réessaie)';
 
   var $ = function (id) { return document.getElementById(id); };
   var DEMO = /^#demo/.test(location.hash);
@@ -408,20 +408,29 @@
   var CONSIGNE = 'Photo d\'un ticket de caisse (souche) de restaurant, en Belgique. Réponds seulement en JSON, sous cette forme : ' +
     '{"total": 0.00, "date": "AAAA-MM-JJ", "restaurant": "nom"}. total = montant total payé TTC en euros, nombre avec un point décimal ' +
     '(pourboire compris s\'il est imprimé). date = date du ticket. restaurant = nom de l\'établissement en tête du ticket. Mets null pour ce qui est illisible.';
+  var MODELES_LECTURE = ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest', 'gemini-3.8-flash', 'gemini-3.1-flash-lite'];
+  var journalLecture = null; // essais seulement : modèles appelés, dans l'ordre
+  function pause(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
   function lireSouche(blob) {
     return enBase64(blob).then(function (data) {
       var corps = JSON.stringify({
         contents: [{ parts: [{ inline_data: { mime_type: 'image/jpeg', data: data } }, { text: CONSIGNE }] }],
         generationConfig: { temperature: 0, responseMimeType: 'application/json' }
       });
-      var modeles = Array.from(new Set([reg.modele || 'gemini-3.6-flash', 'gemini-3.6-flash', 'gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite']));
+      // Modèles stables avec niveau gratuit (doc Google lue le 14/12/2026) ; on passe au suivant si l'un est surchargé
+      var modeles = Array.from(new Set([reg.modele || 'gemini-3.6-flash'].concat(MODELES_LECTURE)));
       var derniere = 'aucun modèle disponible';
       var essai = function (i) {
         if (i >= modeles.length) return Promise.reject(new Error(derniere));
+        if (journalLecture) journalLecture.push(modeles[i]);
         // Clé passée par l'en-tête x-goog-api-key : seule façon documentée pour les nouvelles clés AI Studio (depuis le 28/05/2026)
         var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(modeles[i]) + ':generateContent';
         return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': reg.cle }, body: corps }).then(function (r) {
           if (r.status === 404) { derniere = 'modèle ' + modeles[i] + ' introuvable'; return essai(i + 1); }
+          if (r.status === 429 || r.status >= 500) {
+            derniere = r.status === 429 ? 'Google limite les lectures en ce moment, erreur 429' : 'Google est surchargé en ce moment, erreur ' + r.status;
+            return pause(700).then(function () { return essai(i + 1); });
+          }
           return r.json().catch(function () { return {}; }).then(function (j) {
             if (!r.ok) throw new Error('erreur ' + r.status + (j.error && j.error.message ? ', ' + j.error.message : ''));
             var parts = (((j.candidates || [])[0] || {}).content || {}).parts || [];
@@ -497,6 +506,7 @@
     rendrePar();
     afficherPhoto();
     $('nStatut').hidden = true;
+    $('nRelire').hidden = true;
     $('nEdition').hidden = !note;
     $('nEnvoyer').textContent = estCompta() ? 'Garder le PDF' : 'Envoyer le PDF à ' + reg.compta;
     $('nEtatEnvoi').hidden = !note;
@@ -522,7 +532,8 @@
   function lectureAuto(blob) {
     var j = ++jetonLecture, st = $('nStatut');
     st.className = 'statut'; st.textContent = 'Je lis la souche…'; st.hidden = false;
-    lireSouche(blob).then(function (r) {
+    $('nRelire').hidden = true;
+    return lireSouche(blob).then(function (r) {
       if (j !== jetonLecture) return;
       var lu = [];
       if (r && r.total != null && !$('nMontant').value) {
@@ -535,9 +546,12 @@
       if (r && r.restaurant && !$('nResto').value) { $('nResto').value = String(r.restaurant).trim(); lu.push('le restaurant'); }
       st.className = lu.length ? 'statut ok' : 'statut';
       st.textContent = lu.length ? 'Lu sur la souche : ' + lu.join(', ') + '. Vérifie le montant avant d\'enregistrer.' : 'Je n\'ai pas pu lire la souche : tape le montant.';
+      if (!lu.length) $('nRelire').hidden = false;
     }).catch(function (e) {
       if (j !== jetonLecture) return;
-      st.className = 'statut'; st.textContent = 'Lecture automatique indisponible (' + e.message + ') : tape le montant.';
+      st.className = 'statut';
+      st.textContent = 'La lecture n\'a pas marché (' + e.message + '). Touche « Relire la souche » dans un instant, ou tape le montant.';
+      $('nRelire').hidden = false;
     });
   }
 
@@ -804,6 +818,7 @@
       if (n) ouvrirFormulaire(n, null);
     };
     $('nAnnuler').onclick = function () { jetonLecture++; fermerFeuille('fNote'); };
+    $('nRelire').onclick = function () { if (photoCourante && reg.cle) lectureAuto(photoCourante); };
     $('nEnregistrer').onclick = function () { enregistrer(false); };
     $('nEnvoyer').onclick = function () { enregistrer(true); };
     $('nSupprimer').onclick = function () {
@@ -969,6 +984,25 @@
           ajouterConvive('M. Lambert'); $('nMotif').value = 'Prescripteur';
           var st = $('nStatut'); st.hidden = false; st.className = 'statut ok';
           st.textContent = 'Lu sur la souche : le montant, la date, le restaurant. Vérifie le montant avant d\'enregistrer.';
+        } else if (h === '#demo-lecture' || h === '#demo-lecture-ko') {
+          // Essai de la lecture sans réseau : Google répond « surchargé » (503) aux 2 premiers modèles, puis lit ; -ko : tous surchargés
+          var vrai = window.fetch, ko = h === '#demo-lecture-ko', n = 0;
+          journalLecture = [];
+          window.fetch = function () {
+            n++;
+            if (ko || n <= 2) return Promise.resolve(new Response('{"error":{"code":503,"message":"The model is overloaded."}}', { status: 503 }));
+            var t = '{"total": 101.40, "date": "2026-12-14", "restaurant": "Trattoria Essai"}';
+            return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: t }] } }] }), { status: 200 }));
+          };
+          reg.cle = 'cle-d-essai';
+          ouvrirFormulaire(null, ticket);
+          return lectureAuto(ticket).then(function () {
+            window.fetch = vrai;
+            var pre = document.createElement('pre'); pre.id = 'sortieLecture'; pre.style.display = 'none';
+            pre.textContent = 'LECTURE|montant=' + $('nMontant').value + '|resto=' + $('nResto').value + '|statut=' + $('nStatut').textContent +
+              '|relire=' + ($('nRelire').hidden ? 'cache' : 'visible') + '|modeles=' + journalLecture.join(',') + '|FIN';
+            document.body.appendChild(pre);
+          });
         } else if (h === '#demo-version') {
           montrerNouvelleVersion('2.3 du 15/12/2026 (exemple)');
         } else if (h === '#demo-reglages') {
