@@ -1,0 +1,20 @@
+{
+    "v":  1,
+    "iter":  600000,
+    "depot":  "aldo-pallisco/restos-donnees",
+    "fait":  "2026-12-14T22:08:59",
+    "personnes":  {
+                      "Aldo":  {
+                                   "sel":  "xlBSBJ3gPYEfamsxj/1CMg==",
+                                   "iv":  "lQTezFjNUnac2PPozSYUww==",
+                                   "donnees":  "B4L2Di0DjP6HJHPgrpPgm8J/SszzD6x/DK7wuI0+jRsN+3QB4Zyh6gJRVMrHzRuuv7AyVs1agDZO0v2Mfcp6JlK5pW1S/VjFU1ll6f6dy5ROTRMqrmZRZiJyOMPS+PLiw3O4sN+0w3K1WxmzSsGtaBfIaotjBV8HTsUzuuriILvfgHJTt7ZsC9D7ywa/e6jiZ+TWlcwSyIKnoJUPiCgb7w==",
+                                   "mac":  "TG8Y8luGzNOp8X7jy6WUaZTtdoFGtNQeSJTIpsn+DcQ="
+                               },
+                      "Francesca":  {
+                                        "sel":  "+55AHvsJR9faOcffi7RIJg==",
+                                        "iv":  "NoMGLb2k6t1M9bg1hxbOYA==",
+                                        "donnees":  "BrOxZOON+59t4FKBc+BdYvAvomz+hAPppyDRX2IMhpXxH/h5CGC7QpWyNKHMh9popvN52R0kuqRfuS/AYQ23MaqW2Br1O0a248H9VcIoMZAudAEl+eXS7IuRXjFc1waxBIJ+vyDhPH1Y+mkgZx2arGg6wrs3rP9zgIFl7cJIo6b8sGqZM0flz9t6ITZh72TLgsdR0K/uMmLW5Lo3ojpf7k6YD97Oznk4NS/p/mtUjy8=",
+                                        "mac":  "J2oFJOmsjGNq9svZpbJRzMEVTdZ9QUPMeLfCdizuwKE="
+                                    }
+                  }
+}
