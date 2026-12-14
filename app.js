@@ -3,7 +3,7 @@
    partagées avec l'autre téléphone par un espace privé GitHub (sync.js). Aucun PDF ne part sans geste. */
 (function () {
   'use strict';
-  var VERSION = '2.0 du 14/12/2026 (partage)';
+  var VERSION = '2.1 du 14/12/2026 (clé vérifiée)';
 
   var $ = function (id) { return document.getElementById(id); };
   var DEMO = /^#demo/.test(location.hash);
@@ -418,9 +418,9 @@
       var derniere = 'aucun modèle disponible';
       var essai = function (i) {
         if (i >= modeles.length) return Promise.reject(new Error(derniere));
-        var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(modeles[i]) +
-          ':generateContent?key=' + encodeURIComponent(reg.cle);
-        return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: corps }).then(function (r) {
+        // Clé passée par l'en-tête x-goog-api-key : seule façon documentée pour les nouvelles clés AI Studio (depuis le 28/05/2026)
+        var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(modeles[i]) + ':generateContent';
+        return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': reg.cle }, body: corps }).then(function (r) {
           if (r.status === 404) { derniere = 'modèle ' + modeles[i] + ' introuvable'; return essai(i + 1); }
           return r.json().catch(function () { return {}; }).then(function (j) {
             if (!r.ok) throw new Error('erreur ' + r.status + (j.error && j.error.message ? ', ' + j.error.message : ''));
@@ -663,6 +663,7 @@
     $('rCompta').value = reg.compta;
     $('rSocietes').value = (reg.societes || []).join('\n');
     $('rCle').value = reg.cle || '';
+    decrireCle();
     $('rModele').value = reg.modele || 'gemini-3.6-flash';
     $('rVersion').textContent = 'Restos, version ' + VERSION + '. ' + notes.length + ' note' + (notes.length > 1 ? 's' : '') + ' sur ce téléphone.';
     sauvegardePrete = null; $('rSauver').textContent = 'Sauvegarder toutes mes notes';
@@ -684,6 +685,7 @@
     reg.budget = b / 100; reg.reportInitial = ri / 100; reg.debut = deb;
     reg.compta = $('rCompta').value.trim() || 'Francesca';
     reg.societes = $('rSocietes').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+    var ancienneCle = reg.cle || '';
     reg.cle = $('rCle').value.trim();
     reg.modele = $('rModele').value.trim() || 'gemini-3.6-flash';
     reg.modifie = new Date().toISOString();
@@ -691,6 +693,48 @@
     if (synchro) synchro.reglagesModifies();
     fermerFeuille('fReglages');
     rendre();
+    if (reg.cle && reg.cle !== ancienneCle) {
+      testerCle().then(function (ok) {
+        alert(ok ? 'Clé enregistrée et vérifiée chez Google : la lecture automatique de la souche est prête.'
+                 : 'La clé est enregistrée, mais elle ne marche pas encore. ' + $('rCleEtat').textContent);
+      });
+    }
+  }
+
+  // ---------- Clé de lecture : voir qu'elle est là, la coller, la tester ----------
+  function etatCle(texte, ton) {
+    var p = $('rCleEtat');
+    p.textContent = texte;
+    p.style.color = ton === 'ok' ? '#1f7a3d' : (ton === 'ko' ? '#b3261e' : '');
+    p.style.fontWeight = ton ? '600' : '';
+  }
+  function decrireCle() {
+    var k = $('rCle').value.trim();
+    if (!k) { etatCle('Pas encore de clé : la case est vide.', ''); return; }
+    etatCle('Clé présente : ' + k.length + ' signes, elle se termine par « ' + k.slice(-4) + ' ». Touche « Tester la clé ».', '');
+  }
+  function collerCle() {
+    if (!navigator.clipboard || !navigator.clipboard.readText) {
+      etatCle('Ce téléphone ne laisse pas coller par ce bouton : touche la case de la clé, puis « Coller ».', 'ko'); $('rCle').focus(); return;
+    }
+    navigator.clipboard.readText().then(function (t) {
+      t = String(t || '').trim();
+      if (!t) { etatCle('Rien à coller : copie d\'abord la clé chez Google.', 'ko'); return; }
+      if (/\s/.test(t) || t.length < 20) { etatCle('Ce qui est copié ne ressemble pas à une clé (' + t.length + ' signes). Recopie la clé chez Google.', 'ko'); return; }
+      $('rCle').value = t; decrireCle(); testerCle();
+    }).catch(function () { etatCle('Coller refusé : touche la case de la clé, puis « Coller ».', 'ko'); $('rCle').focus(); });
+  }
+  function testerCle() {
+    var k = $('rCle').value.trim();
+    if (!k) { etatCle('Pas de clé à tester : la case est vide.', 'ko'); return Promise.resolve(false); }
+    etatCle('Test de la clé chez Google…', '');
+    return fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': k } }).then(function (r) {
+      if (r.ok) { etatCle('La clé marche : la lecture automatique est prête. Touche « OK » en haut pour l\'enregistrer.', 'ok'); return true; }
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        etatCle('Google refuse cette clé (erreur ' + r.status + (j.error && j.error.message ? ' : ' + j.error.message : '') + '). Recopie-la en entier chez Google.', 'ko');
+        return false;
+      });
+    }).catch(function () { etatCle('Pas de réponse de Google : vérifie le réseau, puis touche « Tester la clé ».', 'ko'); return false; });
   }
   function sauvegarder() {
     if (sauvegardePrete) {
@@ -800,6 +844,9 @@
     $('btnReglages').onclick = ouvrirReglages;
     $('rAnnuler').onclick = function () { fermerFeuille('fReglages'); };
     $('rEnregistrer').onclick = enregistrerReglages;
+    $('rCle').oninput = decrireCle;
+    $('rCleColler').onclick = collerCle;
+    $('rCleTester').onclick = function () { testerCle(); };
     $('rSauver').onclick = sauvegarder;
     $('rRestaurer').onclick = function () { $('inRestaurer').click(); };
     $('inRestaurer').onchange = function () { var f = this.files[0]; this.value = ''; restaurer(f); };
@@ -892,6 +939,9 @@
           ajouterConvive('M. Lambert'); $('nMotif').value = 'Prescripteur';
           var st = $('nStatut'); st.hidden = false; st.className = 'statut ok';
           st.textContent = 'Lu sur la souche : le montant, la date, le restaurant. Vérifie le montant avant d\'enregistrer.';
+        } else if (h === '#demo-reglages') {
+          ouvrirReglages();
+          $('rCle').value = 'exemple-de-cle-pour-apercu-seulement-0000'; decrireCle();
         } else if (h === '#demo-envoi') {
           return preparerEnvoi(notes.find(function (n) { return n.id === 'ex12'; }));
         } else if (h === '#demo-pdf') {
