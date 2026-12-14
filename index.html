@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Restos">
+<meta name="theme-color" content="#f4f1ec">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Restos</title>
+<style>
+:root{
+  --fond:#f4f1ec; --carte:#ffffff; --encre:#1d1d1f; --gris:#6e6e73; --trait:#e4dfd6;
+  --vert:#1e7a52; --vert-pale:#e3f1ea; --rouge:#c2412d; --rouge-pale:#f8e4df; --orange:#b86e10; --orange-pale:#fbefd9;
+  --ombre:0 1px 2px rgba(0,0,0,.05),0 4px 16px rgba(0,0,0,.05);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none !important}
+html,body{margin:0;background:var(--fond);color:var(--encre);
+  font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+body{padding:calc(env(safe-area-inset-top) + 8px) 16px calc(env(safe-area-inset-bottom) + 150px)}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+h1{font-size:28px;margin:0;letter-spacing:-.5px}
+h2{font-size:17px;margin:0 0 10px}
+.haut{display:flex;align-items:center;justify-content:space-between;margin:6px 2px 14px}
+.rond{width:38px;height:38px;border-radius:50%;background:var(--carte);box-shadow:var(--ombre);font-size:18px;display:grid;place-items:center}
+.carte{background:var(--carte);border-radius:18px;box-shadow:var(--ombre);padding:16px;margin-bottom:14px}
+.nav-mois{display:flex;align-items:center;justify-content:space-between;margin:-4px -6px 6px}
+.nav-mois button{width:36px;height:32px;font-size:24px;color:var(--gris);border-radius:10px}
+.nav-mois button:disabled{opacity:.25}
+.nav-mois span{font-weight:600;font-size:15px;color:var(--gris);text-transform:capitalize}
+.grand{font-size:44px;font-weight:700;letter-spacing:-1.5px;text-align:center;line-height:1.1}
+.grand.bon{color:var(--vert)} .grand.mal{color:var(--rouge)}
+.sous{text-align:center;color:var(--gris);font-size:15px;margin-top:2px}
+.reperes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;text-align:center}
+.reperes div{background:var(--fond);border-radius:12px;padding:8px 4px}
+.reperes b{display:block;font-size:16px}
+.reperes span{font-size:12px;color:var(--gris)}
+.info{font-size:13px;color:var(--gris);text-align:center;margin:10px 0 0}
+svg text{font:11px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;fill:var(--gris)}
+.legende{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--gris);margin-top:6px}
+.legende i{display:inline-block;width:16px;height:0;border-top:2.5px solid var(--vert);vertical-align:middle;margin-right:5px}
+.legende i.budget{border-top:2px dashed var(--encre)} .legende i.rythme{border-top:2px dotted #b0aaa0}
+ul.notes{list-style:none;margin:0;padding:0}
+ul.notes li{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--trait)}
+ul.notes li:first-child{border-top:0;padding-top:2px}
+.n-date{width:42px;flex:none;text-align:center;font-size:13px;color:var(--gris);line-height:1.15}
+.n-date b{display:block;font-size:19px;color:var(--encre)}
+.n-mil{flex:1;min-width:0}
+.n-mil b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.n-mil span{display:block;font-size:13px;color:var(--gris);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.n-dr{text-align:right;flex:none}
+.n-dr b{display:block}
+.pastille{display:inline-block;font-size:11px;font-weight:600;border-radius:20px;padding:1px 8px;margin-top:2px}
+.pastille.attente{background:var(--orange-pale);color:var(--orange)}
+.pastille.ok{background:var(--vert-pale);color:var(--vert)}
+.vide{color:var(--gris);font-size:14px;margin:0}
+.hist{list-style:none;margin:0;padding:0;font-size:14px}
+.hist li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--trait)}
+.hist li:first-child{border-top:0}
+.hist .plus{color:var(--vert);font-weight:600} .hist .moins{color:var(--rouge);font-weight:600}
+.bas{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(env(safe-area-inset-bottom) + 12px);
+  background:linear-gradient(to top,var(--fond) 70%,rgba(244,241,236,0))}
+.principal{display:block;width:100%;background:var(--encre);color:#fff;font-weight:600;font-size:17px;border-radius:16px;padding:16px}
+.principal:active{opacity:.85}
+.liens{display:flex;justify-content:center;gap:22px;margin-top:9px}
+.lien{color:var(--gris);font-size:14px;text-decoration:underline;text-underline-offset:3px}
+.lien.fort{color:var(--encre);font-weight:700;text-decoration:none;font-size:16px}
+/* Feuilles */
+.feuille{position:fixed;inset:0;background:var(--fond);z-index:10;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.feuille[hidden]{display:none}
+.f-tete{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;
+  padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;background:rgba(244,241,236,.94);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid var(--trait)}
+.f-tete b{font-size:16px}
+.f-corps{padding:14px 16px calc(env(safe-area-inset-bottom) + 40px)}
+.photo{background:var(--carte);border-radius:16px;box-shadow:var(--ombre);padding:10px;text-align:center;margin-bottom:12px}
+.photo img{max-width:100%;max-height:260px;border-radius:10px;display:block;margin:0 auto 8px}
+.statut{font-size:14px;border-radius:12px;padding:9px 12px;margin:0 0 12px;background:var(--orange-pale);color:var(--orange)}
+.statut.ok{background:var(--vert-pale);color:var(--vert)}
+.groupe{background:var(--carte);border-radius:16px;box-shadow:var(--ombre);padding:4px 14px;margin-bottom:14px}
+label,.champ{display:block;padding:10px 0;border-top:1px solid var(--trait)}
+.groupe > :first-child{border-top:0}
+.etiq{display:block;font-size:13px;color:var(--gris);margin-bottom:4px}
+.etiq i{font-style:normal;opacity:.75}
+input,select,textarea{width:100%;font:inherit;font-size:17px;color:var(--encre);border:0;background:transparent;padding:2px 0;outline:none;-webkit-appearance:none;appearance:none}
+input.gros{font-size:30px;font-weight:700;letter-spacing:-.5px}
+select{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%236e6e73' stroke-width='2'/%3E%3C/svg%3E") right 4px center no-repeat}
+textarea{min-height:70px;resize:vertical}
+.puces{display:flex;flex-wrap:wrap;gap:7px}
+.puces:empty{display:none}
+.puce{background:var(--encre);color:#fff;border-radius:20px;padding:6px 12px;font-size:15px}
+.puce .x{margin-left:6px;opacity:.7}
+.puces.recents{margin-top:8px}
+.puces.recents .puce{background:var(--fond);color:var(--encre)}
+.ajout{display:flex;gap:8px;margin-top:6px}
+.ajout input{flex:1;border-bottom:1px solid var(--trait)}
+.ajout button{background:var(--fond);border-radius:10px;padding:6px 12px;font-size:15px;font-weight:600}
+.btn{display:block;width:100%;border-radius:14px;padding:14px;font-weight:600;font-size:16px;background:var(--carte);box-shadow:var(--ombre);margin-bottom:10px}
+.btn.danger{color:var(--rouge)}
+.centre{text-align:center}
+.coche{width:72px;height:72px;border-radius:50%;background:var(--vert-pale);color:var(--vert);font-size:38px;display:grid;place-items:center;margin:40px auto 14px}
+.aide{font-size:13px;color:var(--gris);margin:10px 0 18px}
+.recap{font-size:17px;margin:6px 0 24px}
+.note-petite{font-size:13px;color:var(--gris);margin:4px 2px 14px}
+.erreur{background:var(--rouge-pale);color:var(--rouge);padding:10px;border-radius:12px;font-size:13px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+
+<div class="haut">
+  <h1>Restos</h1>
+  <button class="rond" id="btnReglages" aria-label="Réglages">⚙︎</button>
+</div>
+
+<section class="carte" id="vedette">
+  <div class="nav-mois">
+    <button id="moisPrec" aria-label="Mois précédent">‹</button>
+    <span id="titreMois"></span>
+    <button id="moisSuiv" aria-label="Mois suivant">›</button>
+  </div>
+  <div class="grand" id="grand"></div>
+  <div class="sous" id="sous"></div>
+  <div class="reperes">
+    <div><b id="rDepense"></b><span>dépensés</span></div>
+    <div><b id="rDispo"></b><span>budget du mois</span></div>
+    <div><b id="rReport"></b><span id="rReportLabel">report</span></div>
+  </div>
+  <p class="info" id="info"></p>
+</section>
+
+<section class="carte">
+  <h2>Où j'en suis</h2>
+  <div id="graphique"></div>
+  <div class="legende"><span><i></i>tes dépenses</span><span><i class="budget"></i>ton budget du mois</span><span><i class="rythme"></i>rythme régulier</span></div>
+</section>
+
+<section class="carte">
+  <h2 id="titreListe">Notes du mois</h2>
+  <ul class="notes" id="liste"></ul>
+</section>
+
+<section class="carte" id="blocHist" hidden>
+  <h2>Mois précédents</h2>
+  <ul class="hist" id="hist"></ul>
+  <p class="info" id="moyenne"></p>
+</section>
+
+<div class="bas">
+  <button class="principal" id="btnPhoto">📷  Photographier une souche</button>
+  <div class="liens">
+    <button class="lien" id="btnGalerie">Choisir une photo</button>
+    <button class="lien" id="btnSans">Sans souche</button>
+  </div>
+</div>
+<input type="file" id="inPhoto" accept="image/*" capture="environment" hidden>
+<input type="file" id="inGalerie" accept="image/*" hidden>
+<input type="file" id="inRestaurer" accept="application/json,.json" hidden>
+
+<!-- Fiche d'une note -->
+<div class="feuille" id="fNote" hidden>
+  <div class="f-tete">
+    <button class="lien" id="nAnnuler">Annuler</button>
+    <b id="nTitre">Nouvelle note</b>
+    <button class="lien fort" id="nEnregistrer">Enregistrer</button>
+  </div>
+  <div class="f-corps">
+    <div class="photo" id="nPhotoBloc" hidden>
+      <img id="nPhoto" alt="Photo de la souche">
+      <button class="lien" id="nReprendre">Reprendre la photo</button>
+    </div>
+    <button class="btn" id="nAjouterPhoto" hidden>📷  Ajouter la photo de la souche</button>
+    <p class="statut" id="nStatut" hidden></p>
+    <div class="groupe">
+      <label><span class="etiq">Montant payé (€)</span><input id="nMontant" class="gros" inputmode="decimal" placeholder="0,00" autocomplete="off"></label>
+      <label><span class="etiq">Date</span><input id="nDate" type="date"></label>
+      <label><span class="etiq">Restaurant</span><input id="nResto" placeholder="Nom du restaurant" autocomplete="off" autocapitalize="words"></label>
+    </div>
+    <div class="groupe">
+      <div class="champ">
+        <span class="etiq">Avec qui</span>
+        <div class="puces" id="nConvives"></div>
+        <div class="ajout">
+          <input id="nConviveSaisie" placeholder="Prénom et nom" autocomplete="off" autocapitalize="words" enterkeyhint="done">
+          <button id="nConviveAjouter">Ajouter</button>
+        </div>
+        <div class="puces recents" id="nConvivesRecents"></div>
+      </div>
+      <label><span class="etiq">Motif <i>(facultatif)</i></span><input id="nMotif" placeholder="Client, dossier, prescripteur…" list="motifsRecents" autocomplete="off"></label>
+      <datalist id="motifsRecents"></datalist>
+      <label id="nSocieteBloc" hidden><span class="etiq">Société</span><select id="nSociete"></select></label>
+    </div>
+    <p class="note-petite" id="nEtatEnvoi" hidden></p>
+    <div id="nEdition" hidden>
+      <button class="btn" id="nEnvoyer">Envoyer le PDF</button>
+      <button class="btn danger" id="nSupprimer">Supprimer la note</button>
+    </div>
+  </div>
+</div>
+
+<!-- Envoi -->
+<div class="feuille" id="fEnvoi" hidden>
+  <div class="f-corps centre">
+    <div class="coche">✓</div>
+    <h2>Note enregistrée</h2>
+    <p class="recap" id="eRecap"></p>
+    <button class="principal" id="eEnvoyer">Envoyer le PDF</button>
+    <p class="aide" id="eAide"></p>
+    <button class="lien" id="ePlusTard">Plus tard</button>
+  </div>
+</div>
+
+<!-- Réglages -->
+<div class="feuille" id="fReglages" hidden>
+  <div class="f-tete">
+    <button class="lien" id="rAnnuler">Annuler</button>
+    <b>Réglages</b>
+    <button class="lien fort" id="rEnregistrer">OK</button>
+  </div>
+  <div class="f-corps">
+    <div class="groupe">
+      <label><span class="etiq">Budget par mois (€)</span><input id="rBudget" inputmode="decimal"></label>
+      <label><span class="etiq">Premier mois du budget</span><input id="rDebut" type="month"></label>
+      <label><span class="etiq">Report de départ (€, négatif si déjà dépassé)</span><input id="rReportInit" inputmode="text"></label>
+    </div>
+    <div class="groupe">
+      <label><span class="etiq">Les PDF partent chez (prénom)</span><input id="rCompta" autocapitalize="words"></label>
+      <label><span class="etiq">Sociétés proposées sur chaque note <i>(une par ligne, facultatif)</i></span><textarea id="rSocietes"></textarea></label>
+    </div>
+    <div class="groupe">
+      <label><span class="etiq">Lecture automatique de la souche : clé Google AI Studio <i>(facultatif)</i></span><input id="rCle" type="password" autocomplete="off" placeholder="Pas de clé : tu tapes le montant"></label>
+      <label><span class="etiq">Modèle de lecture</span><input id="rModele" autocomplete="off"></label>
+    </div>
+    <button class="btn" id="rSauver">Sauvegarder toutes mes notes</button>
+    <button class="btn" id="rRestaurer">Restaurer une sauvegarde</button>
+    <p class="note-petite">Tes notes et tes photos restent sur ton iPhone. La sauvegarde en fait un fichier que tu peux ranger dans Fichiers ou t'envoyer.</p>
+    <p class="note-petite" id="rVersion"></p>
+  </div>
+</div>
+
+<script src="pdf.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
