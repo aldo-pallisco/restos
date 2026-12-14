@@ -256,7 +256,10 @@ textarea{min-height:70px;resize:vertical}
       <label><span class="etiq">Sociétés proposées sur chaque note <i>(une par ligne, facultatif)</i></span><textarea id="rSocietes"></textarea></label>
     </div>
     <div class="groupe">
-      <label><span class="etiq">Lecture automatique de la souche : clé Google AI Studio <i>(facultatif)</i></span><input id="rCle" type="password" autocomplete="off" placeholder="Pas de clé : tu tapes le montant"></label>
+      <label><span class="etiq">Lecture automatique de la souche : clé Google AI Studio <i>(facultatif)</i></span><input id="rCle" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Pas de clé : tu tapes le montant"></label>
+      <p class="note-petite" id="rCleEtat" style="margin:4px 0 10px"></p>
+      <button class="btn" id="rCleColler">Coller la clé copiée chez Google</button>
+      <button class="btn" id="rCleTester">Tester la clé</button>
       <label><span class="etiq">Modèle de lecture</span><input id="rModele" autocomplete="off"></label>
     </div>
     <button class="btn" id="rSauver">Sauvegarder toutes mes notes</button>
